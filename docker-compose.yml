@@ -1,4 +1,4 @@
-name: jusnity-idor-lab-crm-main
+name: jusnity-idor-lab-crm-solution
 
 services:
   db:
