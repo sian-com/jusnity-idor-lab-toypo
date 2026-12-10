@@ -1,0 +1,62 @@
+name: jusnity-idor-lab-crm-main
+
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: lab_admin_local_only
+      POSTGRES_DB: lab_members_db
+    volumes:
+      - ./db/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    networks:
+      - backend
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d lab_members_db"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+
+  api:
+    build:
+      context: ./app
+    volumes:
+      - ./app/main.py:/app/main.py:ro
+    environment:
+      DATABASE_URL: postgresql://lab_app:lab_app_local_only@db:5432/lab_members_db
+    # API はホストへ公開しない（入口の gateway だけを 127.0.0.1 に出す）
+    expose:
+      - "8000"
+    networks:
+      - frontend
+      - backend
+    # API は root 以外で動かし（app/Dockerfile）、Linux の capability もすべて外す
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    depends_on:
+      db:
+        condition: service_healthy
+
+  gateway:
+    image: nginx:1.27-alpine
+    volumes:
+      - ./gateway/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    ports:
+      - "127.0.0.1:${LAB_GATEWAY_PORT:-18140}:80"
+    networks:
+      - frontend
+    security_opt:
+      - no-new-privileges:true
+    depends_on:
+      - api
+
+networks:
+  # frontend は gateway と api をつなぐ。internal にはしていない（api から外向きの通信は止めていない）
+  frontend:
+  # backend は api と db だけをつなぐ（外へ出ない）
+  backend:
+    internal: true
